@@ -15,3 +15,7 @@
 .ticket-stepper button{background:#edf3fc;color:#1656a4}
 .ticket-stepper input{appearance:textfield;-moz-appearance:textfield}
 .ticket-stepper input::-webkit-inner-spin-button,.ticket-stepper input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+
+.card-error { background: #fce8e8; color: #8c1717; border: 1px solid #e8a5a5; border-radius: .65rem; padding: .85rem; }
+.card-launch { display: block; text-align: center; border-radius: .65rem; padding: .85rem 1rem; margin: 0 0 .75rem; background: #1656a4; color: #fff; font-weight: 700; }
+.card-review { margin: 1rem 0; }

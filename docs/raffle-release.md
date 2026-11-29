@@ -33,3 +33,36 @@ Promote the last production deployment before this change, or revert the raffle 
 ## Verification
 
 Baseline: 313 existing tests passed at checkpoint `30cb1f7`. Release: 321 automated tests and the static build passed. Isolated PostgreSQL checks exercised ticket allocation, repeat submissions, inter-round separation, stale draws, voids, archive and retention. Local Chromium exercised cancellation, confirmation, promotional pricing, next-sale and round reset, and winner reveal at 375, 768 and 1440px widths. Live SMTP, the venue printer and staff devices require a venue acceptance check.
+
+## Optional SumUp card payments
+
+The existing cash confirmation continues to use the raffle sale RPC. Card payments are
+disabled until SumUp is configured for the device platform. The application never
+trusts the browser callback to issue tickets.
+
+1. Apply `database/raffle-sumup.sql` after the released-tickets migration. It adds a
+   raffle-only attempt table and guards unresolved payments against overlapping cash
+   sales for the same seller and closing or drawing the affected round.
+2. In Vercel, set `RAFFLE_SUMUP_MERCHANT_CODE` and the matching
+   `RAFFLE_SUMUP_API_KEY` (sensitive, transaction read access). Set the affiliate
+   settings only for the tested platform: `RAFFLE_SUMUP_ANDROID_AFFILIATE_KEY` and
+   `RAFFLE_SUMUP_ANDROID_APP_ID`, or `RAFFLE_SUMUP_IOS_AFFILIATE_KEY`.
+   Use the exact identity assigned to the affiliate key. The affiliate identifier
+   is passed to the SumUp app; the private API key stays server-side.
+3. Verify the payment switch with the same SumUp app and Tap to Pay configuration
+   volunteers will use. Android's SumUp sample documents a browser handoff.
+   SumUp's iOS documentation describes native app callbacks; the HTTPS return from
+   Safari and direct Tap to Pay selection need device testing before enabling iOS.
+   Check approve, decline, cancel and switching back manually on each device.
+   Use an isolated test raffle and mock/sandbox payment verification and email.
+4. If a payment has no confirmed result, the seller can check it again without
+   taking payment again. An organiser can reconcile the attempt in raffle
+   management. An approved matching transaction completes the original sale exactly
+   once. Only clear an unknown attempt after confirming in SumUp that no payment
+   was taken and that checkout has ended. If the amount or merchant does not match,
+   investigate in SumUp before proceeding. SumUp refunds, if needed, are handled
+   separately in SumUp. An attempt spanning the UK date cutoff requires organiser
+   reconciliation because the existing raffle only issues tickets on the event date.
+5. To disable new card sales, remove the platform's affiliate key(s) and redeploy.
+   Keep the merchant/API settings in place to reconcile existing attempts first.
+   The baseline cash flow and raffle tables do not need to be rolled back.
