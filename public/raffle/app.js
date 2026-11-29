@@ -20,12 +20,15 @@ function confirmBox(title,description,action,fn,back='Go Back',extra=''){
  try{await fn();modal.close();}catch(err){modal.querySelector('#modal-error').textContent=err.message;}finally{busy=false;e.target.disabled=false;cancel.disabled=false;}};
 }
 modal.addEventListener('cancel',e=>{if(busy)e.preventDefault();});
-const current=()=>state.rounds.find(r=>r.number===round);
+const combined=()=>state.event?.draw_mode==='competition';
+const current=()=>round===null&&page==='draw'&&combined()?state.rounds.reduce((a,r)=>({sold:a.sold+r.sold,eligible:a.eligible+r.eligible,winners:a.winners+r.winners,raised:a.raised+r.raised}),{sold:0,eligible:0,winners:0,raised:0}):state.rounds.find(r=>r.number===round);
+const drawLabel=()=>combined()?'All rounds':'Round '+round;
+const roundWinners=()=>state.winners.filter(w=>combined()||w.round===round);
 async function refresh(){state=await api(null,new URLSearchParams({view:page,...(eventId?{eventId}:{})}).toString());}
 function chooseRound(){
  round=null;receipt=null;winner=null;eventId=null;
- app.innerHTML='<section class="panel">'+heading(page==='draw'?'Dynamo Raffle Draw':'Dynamo Raffle',state.event?'Please select your competition round.':'No raffle event is active.')+(state.event?'<p class="event">'+esc(state.event.name)+'</p><div class="choices"><button class="primary" data-round="1">Round 1</button><button class="primary" data-round="2">Round 2</button></div>':'')+nav+'</section>';
- app.querySelectorAll('[data-round]').forEach(b=>b.onclick=()=>{round=Number(b.dataset.round);quantity=1;if(page==='draw')drawScreen();else sellScreen();});
+ app.innerHTML='<section class="panel">'+heading(page==='draw'?'Dynamo Raffle Draw':'Dynamo Raffle',state.event?(page==='draw'&&combined()?'Draw from all competition rounds.':'Please select your competition round.'):'No raffle event is active.')+(state.event?'<p class="event">'+esc(state.event.name)+'</p><div class="choices">'+(page==='draw'&&combined()?'<button class="primary" data-round="all">All rounds</button>':state.rounds.map(r=>'<button class="primary" data-round="'+r.number+'">Round '+r.number+'</button>').join(''))+'</div>':'')+nav+'</section>';
+ app.querySelectorAll('[data-round]').forEach(b=>b.onclick=()=>{round=b.dataset.round==='all'?null:Number(b.dataset.round);quantity=1;if(page==='draw')drawScreen();else sellScreen();});
 }
 function sellScreen(){
  const r=current();
@@ -66,10 +69,10 @@ function showReceipt(){
 }
 function winnerList(rows){return rows.length?'<ol class="winners">'+rows.map(w=>'<li><b>'+num(w.ticket)+'</b> · '+esc(w.gymnast||'Name removed')+' · '+esc(w.buyer||'Name removed')+'</li>').join('')+'</ol>':'<p>No winners yet.</p>';}
 function drawScreen(){
- const r=current(),prev=state.winners.filter(w=>w.round===round);
- app.innerHTML='<section class="panel draw">'+heading('Round '+round+' · Raffle draw',state.event.name)+'<div class="stats"><div>Tickets sold<strong>'+r.sold+'</strong></div><div>Eligible tickets<strong>'+r.eligible+'</strong></div><div>Winners<strong>'+r.winners+'</strong></div><div>Amount raised<strong>'+money(r.raised)+'</strong></div></div><button class="primary wide" id="draw" '+(!r.eligible?'disabled':'')+'>Draw</button>'+(!r.eligible?'<p>No eligible tickets are available.</p>':'')+'<details><summary>Previous winners</summary>'+winnerList(prev)+'</details><button id="back">Return to Round Selection</button></section>';
+ const r=current(),prev=roundWinners();
+ app.innerHTML='<section class="panel draw">'+heading(drawLabel()+' · Raffle draw',state.event.name)+'<div class="stats"><div>Tickets sold<strong>'+r.sold+'</strong></div><div>Eligible tickets<strong>'+r.eligible+'</strong></div><div>Winners<strong>'+r.winners+'</strong></div><div>Amount raised<strong>'+money(r.raised)+'</strong></div></div><button class="primary wide" id="draw" '+(!r.eligible?'disabled':'')+'>Draw</button>'+(!r.eligible?'<p>No eligible tickets are available.</p>':'')+'<details><summary>Previous winners</summary>'+winnerList(prev)+'</details><button id="back">Return to Round Selection</button></section>';
  app.querySelector('#back').onclick=chooseRound;
- app.querySelector('#draw').onclick=()=>confirmBox('Ready to draw?','You are about to randomly select a winning ticket from Round '+round+'.','Draw Winner',async()=>{
+ app.querySelector('#draw').onclick=()=>confirmBox('Ready to draw?','You are about to randomly select a winning ticket from '+drawLabel()+'. '+(combined()?'The first draw closes sales for all rounds.':'The first draw closes sales for this round.'),'Draw Winner',async()=>{
   const b=pendingDraw||{action:'draw',id:crypto.randomUUID(),eventId:state.event.id,round,expectedWinners:r.winners};pendingDraw=b;remember('draw',b.id);
   try{winner=await api(b);}catch(e){if(e.status&&e.status<500&&e.status!==429){pendingDraw=null;forget('draw');await refresh();if(state.event)drawScreen();}throw e;}
   pendingDraw=null;forget('draw');animate(winner);
@@ -77,7 +80,7 @@ function drawScreen(){
 }
 function animate(w){
  if(matchMedia('(prefers-reduced-motion: reduce)').matches){reveal(w);return;}
- app.innerHTML='<section class="panel draw"><h1>Drawing Round '+w.round+'</h1><p id="rolling" class="jackpot" aria-hidden="true"></p></section>';
+ app.innerHTML='<section class="panel draw"><h1>Drawing '+drawLabel()+'</h1><p id="rolling" class="jackpot" aria-hidden="true"></p></section>';
  const el=app.querySelector('#rolling'),start=performance.now();
  function frame(){const t=performance.now()-start;if(t>=3800){reveal(w);return;}el.textContent=num(1+crypto.getRandomValues(new Uint32Array(1))[0]%Math.max(1,Number(w.ticket)+30));setTimeout(frame,35+200*(t/3800)**3);}
  frame();
@@ -86,7 +89,7 @@ function reveal(w){
  app.innerHTML='<section class="panel reveal"><div class="sparkle" aria-hidden="true">✦ &nbsp; ✧ &nbsp; ✦ &nbsp; ✧ &nbsp; ✦</div>'+heading('CONGRATULATIONS!','Winning Ticket')+'<p class="jackpot">'+num(w.ticket)+'</p><dl><dt>Gymnast Name</dt><dd>'+esc(w.gymnast)+'</dd><dt>Buyer Name</dt><dd>'+esc(w.buyer)+'</dd></dl><button class="primary wide" id="next-winner">Draw Next Winner</button><details id="previous"><summary>View Previous Winners</summary></details><button id="back">Return to Round Selection</button></section>';
  app.querySelector('#back').onclick=chooseRound;
  app.querySelector('#next-winner').onclick=async()=>{try{await refresh();state.event?.id===w.event_id?drawScreen():chooseRound();}catch(e){say(e.message);}};
- app.querySelector('#previous').ontoggle=async e=>{if(!e.target.open)return;try{await refresh();e.target.innerHTML='<summary>View Previous Winners</summary>'+winnerList(state.winners.filter(x=>x.round===round&&x.event_id===w.event_id));}catch(err){say(err.message);}};
+ app.querySelector('#previous').ontoggle=async e=>{if(!e.target.open)return;try{await refresh();e.target.innerHTML='<summary>View Previous Winners</summary>'+winnerList(roundWinners().filter(x=>x.event_id===w.event_id));}catch(err){say(err.message);}};
 }
 function csv(name,rows){
  const output=rows.map(r=>r.map(v=>{let s=String(v??'');if(/^[\s\uFEFF]*[=+@-]/.test(s)||/^[\t\r\n]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';}).join(',')).join('\r\n');
@@ -94,9 +97,9 @@ function csv(name,rows){
 }
 function manageScreen(){
  const {event,rounds,events,sales,winners,staff}=state;
- app.innerHTML='<section class="panel">'+heading('Raffle management')+nav+'<label>Event<select id="event"><option value="">Current event</option>'+events.map(e=>'<option value="'+esc(e.id)+'" '+(eventId===e.id?'selected':'')+'>'+esc(e.name)+' · '+esc(e.event_date)+(e.active?'':' · Archived')+'</option>').join('')+'</select></label>'+(!events.some(e=>e.active)?'<form id="create"><label>New event name<input name="name" maxlength="160" required></label><label>Competition date<input name="date" type="date" required></label><button class="primary">Create raffle</button></form>':'')+(event?'<h2>'+esc(event.name)+'</h2><p><strong>Total raised: '+money(rounds.reduce((n,r)=>n+r.raised,0))+'</strong></p><div class="stats">'+rounds.map(r=>'<div>Round '+r.number+' · '+(r.closed?'Sales closed':'Open')+'<strong>'+money(r.raised)+'</strong>'+r.sold+' tickets · '+r.purchases+' purchases · '+r.free+' free</div>').join('')+'</div><details><summary>Sales by staff member</summary>'+staff.map(s=>'<p>'+esc(s.staff_name)+' · '+s.purchases+' sales · '+s.tickets+' tickets · '+money(s.raised)+'</p>').join('')+'</details><div class="actions"><button data-export="sales">Sales CSV</button><button data-export="tickets">Tickets CSV</button><button data-export="winners">Winners CSV</button><button id="archive">'+(event.active?'Archive event':'Remove personal data')+'</button></div><label>Search sales<input id="search" type="search" placeholder="Name, email or ticket number"></label><div id="sales"></div><h2>Previous winners</h2><div id="winners"></div>':'')+'</section>';
+ app.innerHTML='<section class="panel">'+heading('Raffle management')+nav+'<label>Event<select id="event"><option value="">Current event</option>'+events.map(e=>'<option value="'+esc(e.id)+'" '+(eventId===e.id?'selected':'')+'>'+esc(e.name)+' · '+esc(e.event_date)+(e.active?'':' · Archived')+'</option>').join('')+'</select></label>'+(!events.some(e=>e.active)?'<form id="create"><label>New event name<input name="name" maxlength="160" required></label><label>Competition date<input name="date" type="date" required></label><label>Number of rounds<input name="roundCount" type="number" min="1" max="20" step="1" required value="2"></label><label>When to draw<select name="drawMode"><option value="round">At the end of each round</option><option value="competition">At the end of the competition (all rounds together)</option></select></label><button class="primary">Create raffle</button></form>':'')+(event?'<h2>'+esc(event.name)+'</h2><p>'+rounds.length+' rounds · '+(event.draw_mode==='competition'?'Draw at end of competition':'Draw after each round')+'</p><p><strong>Total raised: '+money(rounds.reduce((n,r)=>n+r.raised,0))+'</strong></p><div class="stats">'+rounds.map(r=>'<div>Round '+r.number+' · '+(r.closed?'Sales closed':'Open')+'<strong>'+money(r.raised)+'</strong>'+r.sold+' tickets · '+r.purchases+' purchases · '+r.free+' free</div>').join('')+'</div><details><summary>Sales by staff member</summary>'+staff.map(s=>'<p>'+esc(s.staff_name)+' · '+s.purchases+' sales · '+s.tickets+' tickets · '+money(s.raised)+'</p>').join('')+'</details><div class="actions"><button data-export="sales">Sales CSV</button><button data-export="tickets">Tickets CSV</button><button data-export="winners">Winners CSV</button><button id="archive">'+(event.active?'Archive event':'Remove personal data')+'</button></div><label>Search sales<input id="search" type="search" placeholder="Name, email or ticket number"></label><div id="sales"></div><h2>Previous winners</h2><div id="winners"></div>':'')+'</section>';
  app.querySelector('#event').onchange=async e=>{eventId=e.target.value;await refresh();manageScreen();};
- const create=app.querySelector('#create');if(create)create.onsubmit=e=>{e.preventDefault();const f=new FormData(create);confirmBox('Create raffle?','This will become the active event. In-person sales open on the selected UK date.','Create raffle',()=>manageAction({action:'create',id:crypto.randomUUID(),name:f.get('name'),date:f.get('date')}));};
+ const create=app.querySelector('#create');if(create)create.onsubmit=e=>{e.preventDefault();const f=new FormData(create);confirmBox('Create raffle?','This will become the active event. In-person sales open on the selected UK date.','Create raffle',()=>manageAction({action:'create',id:crypto.randomUUID(),name:f.get('name'),date:f.get('date'),roundCount:Number(f.get('roundCount')),drawMode:f.get('drawMode')}));};
  if(!event)return;
  app.querySelector('#archive').onclick=()=>confirmBox(event.active?'Archive event?':'Remove personal data?',event.active?'This closes sales and ends drawing for both rounds. Existing records remain available.':'Names and addresses will be permanently removed from archived sales. Totals, ticket numbers and draw history remain.','Confirm',()=>manageAction({action:event.active?'archive':'redact',eventId:event.id}));
  const salesList=()=>{
@@ -124,7 +127,7 @@ async function start(){
    try{receipt=await api({action:'receipt',id:remembered('sale')});forget('sale');showReceipt();return;}
    catch(e){if(e.status===409)forget('sale');else throw e;}
   }
-  if(page==='draw'&&remembered('draw')){const saved=state.winners.find(w=>w.id===remembered('draw'));forget('draw');if(saved){round=saved.round;reveal(saved);return;}}
+  if(page==='draw'&&remembered('draw')){const saved=state.winners.find(w=>w.id===remembered('draw'));forget('draw');if(saved){round=combined()?null:saved.round;reveal(saved);return;}}
   chooseRound();
  }catch(e){app.innerHTML='<section class="panel">'+heading('Dynamo Raffle',e.message)+'<button class="primary" id="retry-load">Try again</button></section>';app.querySelector('#retry-load').onclick=start;}
 }

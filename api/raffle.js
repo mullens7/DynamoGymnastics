@@ -7,7 +7,7 @@ const label=(v,max=100)=>typeof v==='string'&&v.trim().length>0&&v.trim().length
 const ticket=n=>'#DYN'+String(n).padStart(4,'0');
 const price=q=>100*(Math.floor(q/15)*10+Math.min(q%15,10));
 const validDate=d=>typeof d==='string'&&/^\d{4}-\d\d-\d\d$/.test(d)&&Number.isFinite(Date.parse(d))&&new Date(d).toISOString().slice(0,10)===d;
-const messages={RAFFLE_CLOSED:'Sales are closed for this round.',RAFFLE_EMPTY:'There are no eligible tickets.',RAFFLE_DRAW_CHANGED:'Another winner has been drawn. Review the latest result before drawing again.',RAFFLE_ACTIVE:'Archive the existing event before creating another.',RAFFLE_WINNING_SALE:'A sale containing a winning ticket cannot be voided.',RAFFLE_CONFLICT:'This request conflicts with a saved record.',RAFFLE_RATE_LIMIT:'Too many requests. Wait a moment and retry.',RAFFLE_NOT_FOUND:'Sale not found.',RAFFLE_PRICE:'The confirmed price does not match the ticket count.'};
+const messages={RAFFLE_INVALID:'This draw does not match the event settings.',RAFFLE_CLOSED:'Sales are closed for this round.',RAFFLE_EMPTY:'There are no eligible tickets.',RAFFLE_DRAW_CHANGED:'Another winner has been drawn. Review the latest result before drawing again.',RAFFLE_ACTIVE:'Archive the existing event before creating another.',RAFFLE_WINNING_SALE:'A sale containing a winning ticket cannot be voided.',RAFFLE_CONFLICT:'This request conflicts with a saved record.',RAFFLE_RATE_LIMIT:'Too many requests. Wait a moment and retry.',RAFFLE_NOT_FOUND:'Sale not found.',RAFFLE_PRICE:'The confirmed price does not match the ticket count.'};
 function equal(a,b){const aa=Buffer.from(a),bb=Buffer.from(b);return aa.length===bb.length&&timingSafeEqual(aa,bb);}
 function keyFor(env){return /^[0-9]{4}$/.test(env.RAFFLE_AUTH_CODE||'')&&typeof env.RAFFLE_SESSION_SECRET==='string'&&env.RAFFLE_SESSION_SECRET.length>=32?env.RAFFLE_SESSION_SECRET:null;}
 function sign(key,payload){return createHmac('sha256',key).update(payload).digest('base64url');}
@@ -59,14 +59,14 @@ function makeHandler({actor=session,db=rpc,mail=sendEmail,env=process.env}={}){
    const allowed=['sale','retry','draw','create','archive','void','collected','redact','receipt'];
    if(!allowed.includes(a)||JSON.stringify(b).length>5000)return res.status(400).json({message:'Invalid raffle request.'});
    if(a==='draw'&&!draw||['create','archive','void','collected','redact'].includes(a)&&!admin)return res.status(403).json({message:'Raffle permission required.'});
-   if(['sale','retry','draw','create','void','collected','receipt'].includes(a)&&!id(b.id)||['sale','draw','archive','redact'].includes(a)&&!id(b.eventId)||['sale','draw'].includes(a)&&![1,2].includes(b.round))return res.status(400).json({message:'Invalid raffle reference.'});
+   if(['sale','retry','draw','create','void','collected','receipt'].includes(a)&&!id(b.id)||['sale','draw','archive','redact'].includes(a)&&!id(b.eventId)||(a==='sale'||a==='draw'&&b.round!==null)&&(!Number.isInteger(b.round)||b.round<1||b.round>20))return res.status(400).json({message:'Invalid raffle reference.'});
    const data={id:b.id,eventId:b.eventId,round:b.round,admin};
    if(a==='sale'){
     if(!label(b.gymnast)||!label(b.buyer)||typeof b.email!=='string'||b.email.length>254||!/^[^\s<>@,;]+@[^\s<>@,;]+\.[^\s<>@,;]+$/.test(b.email)||!Number.isInteger(b.quantity)||b.quantity<1||b.quantity>500||b.amount!==price(b.quantity))return res.status(400).json({message:'Check the names, email, ticket quantity and confirmed amount.'});
     Object.assign(data,{gymnast:b.gymnast.trim(),buyer:b.buyer.trim(),email:b.email.trim(),quantity:b.quantity,amount:b.amount,staffName:user.owner_name||user.email});
    }
    if(a==='draw'){if(!Number.isSafeInteger(b.expectedWinners)||b.expectedWinners<0)return res.status(400).json({message:'Reload the draw before continuing.'});data.expectedWinners=b.expectedWinners;}
-   if(a==='create'){if(!label(b.name,160)||!validDate(b.date))return res.status(400).json({message:'Enter a valid event name and date.'});Object.assign(data,{name:b.name.trim(),date:b.date});}
+   if(a==='create'){if(!label(b.name,160)||!validDate(b.date))return res.status(400).json({message:'Enter a valid event name and date.'});const roundCount=b.roundCount??2,drawMode=b.drawMode??'round';if(!Number.isInteger(roundCount)||roundCount<1||roundCount>20||!['round','competition'].includes(drawMode))return res.status(400).json({message:'Choose 1–20 rounds and a draw timing.'});Object.assign(data,{name:b.name.trim(),date:b.date,roundCount,drawMode});}
    if(a==='void'){if(!label(b.reason,300))return res.status(400).json({message:'Enter a reason for voiding the sale.'});data.reason=b.reason.trim();}
    if(!['sale','retry'].includes(a))return res.status(200).json(await invoke(a,data));
    let sale=a==='sale'?await invoke('sale',data):await invoke('receipt',data);

@@ -6,6 +6,7 @@ const {readFileSync}=require('node:fs'),{randomUUID}=require('node:crypto'),asse
  const db=new PGlite({extensions:{pgcrypto}});
  await db.exec('create schema extensions; create role anon;create role authenticated;create role service_role bypassrls;');
  await db.exec(readFileSync('database/raffle.sql','utf8'));
+ await db.exec(readFileSync('database/raffle-competition-settings.sql','utf8'));
  const actor=randomUUID(),eventId=randomUUID(),day=(await db.query("select ((now() at time zone 'Europe/London')::date)::text as day")).rows[0].day;
  const invoke=async(action,body)=> (await db.query('select public.dynamo_raffle($1,$2,$3) result',[action,actor,body])).rows[0].result;
  await invoke('create',{id:eventId,name:'Isolated QA',date:day});
@@ -29,6 +30,17 @@ const {readFileSync}=require('node:fs'),{randomUUID}=require('node:crypto'),asse
  const next=randomUUID();await invoke('create',{id:next,name:'Next',date:day});assert.equal((await invoke('sale',{...sale(1,1,100),eventId:next})).tickets[0],'34');
  assert.equal((await invoke('manage',{eventId})).event.active,false);
  await invoke('redact',{eventId});assert.equal((await invoke('receipt',{id:a.id})).email,null);
+ await invoke('archive',{eventId:next});
+ const combined=randomUUID();
+ await invoke('create',{id:combined,name:'Combined',date:day,roundCount:3,drawMode:'competition'});
+ const c1=await invoke('sale',{...sale(1,1,100),eventId:combined});
+ const c3=await invoke('sale',{...sale(3,1,100),eventId:combined});
+ const draw={id:randomUUID(),eventId:combined,round:null,expectedWinners:0};
+ await assert.rejects(invoke('draw',{...draw,round:1}),/RAFFLE_INVALID/);
+ const first=await invoke('draw',draw);assert.equal((await invoke('draw',draw)).ticket,first.ticket);
+ assert.equal((await invoke('state',{})).rounds.filter(r=>r.closed).length,3);
+ const second=await invoke('draw',{...draw,id:randomUUID(),expectedWinners:1});
+ assert.deepEqual(new Set([first.ticket,second.ticket]),new Set([...c1.tickets,...c3.tickets]));
  await db.exec('set role anon');await assert.rejects(invoke('state',{}),/permission denied/);await db.close();
  console.log('Isolated PostgreSQL raffle checks passed.');
 })().catch(e=>{console.error(e);process.exitCode=1;});
