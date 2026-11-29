@@ -15,6 +15,9 @@ const {chromium}=require('playwright-core'),{createServer}=require('node:http'),
  await route.fulfill({json});});
  const base='http://127.0.0.1:'+server.address().port;
  await page.goto(base);await page.getByRole('button',{name:'Round 1',exact:true}).click();
+ await page.getByLabel('Ticket Quantity').fill('9');await page.getByRole('button',{name:'More tickets'}).click();assert.equal(await page.getByLabel('Ticket Quantity').inputValue(),'15');
+ await page.getByRole('button',{name:'Fewer tickets'}).click();assert.equal(await page.getByLabel('Ticket Quantity').inputValue(),'9');
+ await page.getByLabel('Ticket Quantity').fill('24');await page.getByRole('button',{name:'More tickets'}).click();assert.equal(await page.getByLabel('Ticket Quantity').inputValue(),'30');
  await page.getByLabel('Gymnast Name').fill('Fixture Child');await page.getByRole('button',{name:'Cancel Sale',exact:true}).click();await page.getByRole('button',{name:'Yes, Cancel Sale'}).click();assert.equal(posts,0);assert.equal(await page.getByLabel('Gymnast Name').inputValue(),'');
  await page.getByLabel('Gymnast Name').fill('Fixture Child');await page.getByLabel('Buyer Name').fill('Fixture Parent');await page.getByLabel('Email Address').fill('buyer@example.invalid');await page.getByLabel('Ticket Quantity').fill('10');
  await page.getByRole('button',{name:/Paid —/}).click(); await page.getByRole('button',{name:'Confirm Payment',exact:true}).click();await page.getByText('Sale Complete!').waitFor();assert.equal(sale.quantity,15);assert.equal(sale.amount,1000);assert.equal(posts,1);
