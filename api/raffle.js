@@ -51,7 +51,9 @@ function makeHandler({actor=session,db=rpc,mail=sendEmail,env=process.env}={}){
    if(req.method==='GET'){
     if(req.query?.view==='manage'&&!admin||req.query?.view==='draw'&&!draw)return res.status(403).json({message:'Raffle permission required.'});
     if(req.query?.eventId&&!id(req.query.eventId))return res.status(400).json({message:'Invalid event.'});
-    return res.status(200).json(await invoke(req.query?.view==='manage'?'manage':'state',{eventId:req.query?.eventId,draw:req.query?.view==='draw'}));
+    const state=await invoke(req.query?.view==='manage'?'manage':'state',{eventId:req.query?.eventId,draw:req.query?.view==='draw'});
+    if(!state.event?.id)state.event=null;
+    return res.status(200).json(state);
    }
    const b=req.body||{},a=b.action;
    const allowed=['sale','retry','draw','create','archive','void','collected','redact','receipt'];
