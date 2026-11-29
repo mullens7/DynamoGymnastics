@@ -41,6 +41,15 @@ const {readFileSync}=require('node:fs'),{randomUUID}=require('node:crypto'),asse
  assert.equal((await invoke('state',{})).rounds.filter(r=>r.closed).length,3);
  const second=await invoke('draw',{...draw,id:randomUUID(),expectedWinners:1});
  assert.deepEqual(new Set([first.ticket,second.ticket]),new Set([...c1.tickets,...c3.tickets]));
+ await db.exec(readFileSync('database/raffle-released-tickets.sql','utf8'));
+ const event=randomUUID();await invoke('archive',{eventId:combined});await invoke('create',{id:event,name:'Recycle QA',date:day});
+ const original={...sale(1,15,1000),eventId:event},issued=await invoke('sale',original);
+ await invoke('delete_sale',{id:original.id});await invoke('delete_sale',{id:original.id});
+ await assert.rejects(invoke('sale',original),/RAFFLE_SALE_DELETED/);
+ await assert.rejects(invoke('receipt',{id:original.id}),/RAFFLE_NOT_FOUND/);
+ const fresh=await invoke('sale',{...sale(2,16,1100),eventId:event});assert.deepEqual(fresh.tickets.slice(0,15),issued.tickets);assert.equal(Number(fresh.tickets[15]),Number(issued.tickets[14])+1);
+ const winning=await invoke('draw',{id:randomUUID(),eventId:event,round:2,expectedWinners:0});assert.ok(fresh.tickets.includes(winning.ticket));
+ await assert.rejects(invoke('delete_sale',{id:fresh.id}),/RAFFLE_WINNING_SALE/);
  await db.exec('set role anon');await assert.rejects(invoke('state',{}),/permission denied/);await db.close();
  console.log('Isolated PostgreSQL raffle checks passed.');
 })().catch(e=>{console.error(e);process.exitCode=1;});
