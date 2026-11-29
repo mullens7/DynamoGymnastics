@@ -1,0 +1,34 @@
+// Run with PGLITE_MODULE pointing to an external QA installation; no production data or email.
+const {PGlite}=require(process.env.PGLITE_MODULE||'@electric-sql/pglite');
+const {pgcrypto}=require(process.env.PGLITE_MODULE?process.env.PGLITE_MODULE+'/dist/contrib/pgcrypto.cjs':'@electric-sql/pglite/contrib/pgcrypto');
+const {readFileSync}=require('node:fs'),{randomUUID}=require('node:crypto'),assert=require('node:assert/strict');
+(async()=>{
+ const db=new PGlite({extensions:{pgcrypto}});
+ await db.exec('create schema extensions; create role anon;create role authenticated;create role service_role bypassrls;');
+ await db.exec(readFileSync('database/raffle.sql','utf8'));
+ const actor=randomUUID(),eventId=randomUUID(),day=(await db.query("select ((now() at time zone 'Europe/London')::date)::text as day")).rows[0].day;
+ const invoke=async(action,body)=> (await db.query('select public.dynamo_raffle($1,$2,$3) result',[action,actor,body])).rows[0].result;
+ await invoke('create',{id:eventId,name:'Isolated QA',date:day});
+ const sale=(round,quantity,amount)=>({eventId,round,id:randomUUID(),quantity,amount,gymnast:'Fixture',buyer:'Buyer',email:'buyer@example.invalid',staffName:'Fixture'});
+ const a=sale(1,15,1000),b=sale(2,16,1100),v=sale(1,1,100);
+ const [r1,r2,vr]=await Promise.all([invoke('sale',a),invoke('sale',b),invoke('sale',v)]);
+ assert.equal(new Set([...r1.tickets,...r2.tickets,...vr.tickets]).size,32);
+ assert.deepEqual((await invoke('sale',a)).tickets,r1.tickets);
+ await invoke('void',{id:v.id,reason:'Fixture'});
+ const d={id:randomUUID(),eventId,round:1,expectedWinners:0};
+ const w=await invoke('draw',d);assert.ok(r1.tickets.includes(w.ticket));assert.equal((await invoke('draw',d)).ticket,w.ticket);
+ await assert.rejects(invoke('draw',{...d,id:randomUUID()}),/RAFFLE_DRAW_CHANGED/);
+ const w2=await invoke('draw',{...d,id:randomUUID(),expectedWinners:1});assert.notEqual(w.ticket,w2.ticket);
+ await assert.rejects(invoke('sale',sale(1,1,100)),/RAFFLE_CLOSED/);
+ await invoke('sale',sale(2,1,100));
+ const claim=randomUUID();assert.equal((await invoke('email_claim',{id:a.id,claim})).claimed,true);
+ assert.equal((await invoke('email_claim',{id:a.id,claim:randomUUID()})).claimed,false);
+ await invoke('email_finish',{id:a.id,claim,state:'sent'});
+ const m=await invoke('manage',{eventId});assert.equal(m.rounds[0].eligible,13);assert.equal(m.winners.length,2);assert.equal(m.staff[0].tickets,32);
+ await invoke('collected',{id:w.id});await invoke('archive',{eventId});
+ const next=randomUUID();await invoke('create',{id:next,name:'Next',date:day});assert.equal((await invoke('sale',{...sale(1,1,100),eventId:next})).tickets[0],'34');
+ assert.equal((await invoke('manage',{eventId})).event.active,false);
+ await invoke('redact',{eventId});assert.equal((await invoke('receipt',{id:a.id})).email,null);
+ await db.exec('set role anon');await assert.rejects(invoke('state',{}),/permission denied/);await db.close();
+ console.log('Isolated PostgreSQL raffle checks passed.');
+})().catch(e=>{console.error(e);process.exitCode=1;});

@@ -30,6 +30,9 @@
     },
     "api/waiting-list.js": {
       "maxDuration": 120
+    },
+    "api/raffle.js": {
+      "maxDuration": 60
     }
   },
   "redirects": [
@@ -104,6 +107,36 @@
     }
   ],
   "rewrites": [
+    {
+      "source": "/",
+      "has": [
+        {
+          "type": "host",
+          "value": "raffle.dynamogymnastics.co.uk"
+        }
+      ],
+      "destination": "/api/raffle/?page=sell"
+    },
+    {
+      "source": "/draw/",
+      "has": [
+        {
+          "type": "host",
+          "value": "raffle.dynamogymnastics.co.uk"
+        }
+      ],
+      "destination": "/api/raffle/?page=draw"
+    },
+    {
+      "source": "/manage/",
+      "has": [
+        {
+          "type": "host",
+          "value": "raffle.dynamogymnastics.co.uk"
+        }
+      ],
+      "destination": "/api/raffle/?page=manage"
+    },
     {
       "source": "/api/stripe-webhook/",
       "destination": "/api/results/?kind=stripe-webhook"
