@@ -50,6 +50,13 @@ const {readFileSync}=require('node:fs'),{randomUUID}=require('node:crypto'),asse
  const fresh=await invoke('sale',{...sale(2,16,1100),eventId:event});assert.deepEqual(fresh.tickets.slice(0,15),issued.tickets);assert.equal(Number(fresh.tickets[15]),Number(issued.tickets[14])+1);
  const winning=await invoke('draw',{id:randomUUID(),eventId:event,round:2,expectedWinners:0});assert.ok(fresh.tickets.includes(winning.ticket));
  await assert.rejects(invoke('delete_sale',{id:fresh.id}),/RAFFLE_WINNING_SALE/);
+ await invoke('archive',{eventId:event});
+ const concurrentEvent=randomUUID();await invoke('create',{id:concurrentEvent,name:'Concurrent sales',date:day});
+ const sellAtOnce=Array.from({length:5},(_,i)=>({actor:randomUUID(),order:{...sale(1+(i%2),15,1000),eventId:concurrentEvent}}));
+ const submit=async x=>(await db.query('select public.dynamo_raffle($1,$2,$3) result',['sale',x.actor,x.order])).rows[0].result;
+ const receipts=await Promise.all([...sellAtOnce.map(submit),submit(sellAtOnce[0])]);
+ assert.equal(new Set(receipts.slice(0,5).flatMap(x=>x.tickets)).size,75);
+ assert.deepEqual(receipts[0].tickets,receipts[5].tickets);
  await db.exec('set role anon');await assert.rejects(invoke('state',{}),/permission denied/);await db.close();
  console.log('Isolated PostgreSQL raffle checks passed.');
 })().catch(e=>{console.error(e);process.exitCode=1;});

@@ -17,10 +17,10 @@ function session(req,env){
  const [p,s,...rest]=raw.split('.');if(!s||rest.length||!equal(sign(key,p),s))return null;
  const v=JSON.parse(Buffer.from(p,'base64url'));if(v.exp<Date.now()||v.version!==sign(key,env.RAFFLE_AUTH_CODE+'|'+(env.RAFFLE_ADMIN_CODE||'')))return null;return v;
 }
-function html(page,access){
+function html(page,access,{sell,draw,admin}){
  const title=page==='draw'?'Dynamo Raffle Draw':page==='manage'?'Dynamo Raffle Management':'Dynamo Raffle';
- const menu=[['sell','/','Sell tickets'],['draw','/draw/','Draw winners'],['manage','/manage/','Manage raffle']].map(([id,href,label])=>'<a href="'+href+'"'+(page===id?' aria-current="page"':'')+'>'+label+'</a>').join('');
- return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>'+title+'</title><link rel="stylesheet" href="/raffle/app.css?v=mini-site"></head><body data-page="'+page+'"><header class="raffle-header"><div class="raffle-brand"><a href="/" aria-label="Dynamo raffle home"><img src="/assets/dynamo-logo.svg" alt="Dynamo Gymnastics"></a><span>Fundraising <b>Raffle</b></span></div><nav class="raffle-menu" aria-label="Raffle menu">'+menu+'</nav></header><main id="app">'+(access?'<p role="status">Loading raffle…</p>':'<section class="panel"><h1>'+title+'</h1><p>Enter your '+(page==='sell'?'staff':'organiser')+' code.</p><form id="unlock"><label>Staff name<input name="name" required maxlength="80" autocomplete="name"></label><label>Access code<input name="code" required type="password" inputmode="numeric" pattern="'+(page==='sell'?'[0-9]{4,12}':'[0-9]{6,12}')+'" autocomplete="off"></label><button class="primary wide">Unlock raffle</button></form></section>')+'</main><dialog id="modal"></dialog><p id="notice" role="status"></p>'+'<script src="/raffle/app.js?v=mini-site" defer></script>'+'</body></html>';
+ const menu=[['sell','/','Sell tickets'],['draw','/draw/','Draw winners'],['manage','/manage/','Manage raffle']].filter(([id])=>({sell,draw,manage:admin})[id]).map(([id,href,label])=>'<a href="'+href+'"'+(page===id?' aria-current="page"':'')+'>'+label+'</a>').join('');
+ return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>'+title+'</title><link rel="stylesheet" href="/raffle/app.css?v=blue-header"></head><body data-page="'+page+'"><header class="raffle-header"><div class="raffle-brand"><a href="/" aria-label="Dynamo raffle home"><img src="/assets/dynamo-logo.svg" alt="Dynamo Gymnastics"></a><span>Fundraising <b>Raffle</b></span></div>'+(menu?'<nav class="raffle-menu" aria-label="Raffle menu">'+menu+'</nav>':'')+'</header><main id="app">'+(access?'<p role="status">Loading raffle…</p>':'<section class="panel"><h1>'+title+'</h1><p>Enter your '+(page==='sell'?'staff':'organiser')+' code.</p><form id="unlock"><label>Staff name<input name="name" required maxlength="80" autocomplete="name"></label><label>Access code<input name="code" required type="password" inputmode="numeric" pattern="'+(page==='sell'?'[0-9]{4,12}':'[0-9]{6,12}')+'" autocomplete="off"></label><button class="primary wide">Unlock raffle</button></form></section>')+'</main><dialog id="modal"></dialog><p id="notice" role="status"></p>'+'<script src="/raffle/app.js?v=mini-site" defer></script>'+'</body></html>';
 }
 function makeHandler({actor=session,db=rpc,mail=sendEmail,env=process.env}={}){
  return async(req,res)=>{
@@ -46,7 +46,7 @@ function makeHandler({actor=session,db=rpc,mail=sendEmail,env=process.env}={}){
    }
    const user=await actor(req,env);
    const admin=!!user?.websiteAdmin,draw=admin,sell=admin||!!user?.roster_staff;
-   if(page&&req.method==='GET'){res.setHeader('Content-Type','text/html; charset=utf-8');return res.status(!user?401:!(page==='manage'?admin:page==='draw'?draw:sell)?403:200).send(html(page,page==='manage'?admin:page==='draw'?draw:sell));}
+   if(page&&req.method==='GET'){res.setHeader('Content-Type','text/html; charset=utf-8');return res.status(!user?401:!(page==='manage'?admin:page==='draw'?draw:sell)?403:200).send(html(page,page==='manage'?admin:page==='draw'?draw:sell,{sell,draw,admin}));}
    if(!sell)return res.status(user?403:401).json({message:'Authorised raffle staff only.'});
    const invoke=(action,body={})=>db(env,'dynamo_raffle',{p_action:action,p_actor:user.id,p_body:body});
    if(req.method==='GET'){

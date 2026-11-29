@@ -57,3 +57,14 @@ test('staff code issues only a raffle cookie; organiser code unlocks management;
  assert.equal((await get(await unlock('123456'),'manage')).code,200);
  allowed=false;assert.equal((await unlock('1951')).codeOut,429);
 });
+
+test('raffle menu reflects the session and staff cannot use organiser pages or mutations',async()=>{
+ const staff=makeHandler({actor:async()=>user,db:()=>assert.fail('unexpected database call')});
+ const seller=await call(staff,{method:'GET',query:{page:'sell'}});
+ assert.match(seller.body,/Sell tickets/);assert.doesNotMatch(seller.body,/href="\/(?:draw|manage)\//);
+ for(const page of ['draw','manage'])assert.equal((await call(staff,{method:'GET',query:{page}})).code,403);
+ for(const action of ['draw','create','void','delete_sale','archive','collected','redact'])assert.equal((await call(staff,{body:{action,id}})).code,403);
+ const admin=makeHandler({actor:async()=>({...user,websiteAdmin:true})});
+ const organiser=await call(admin,{method:'GET',query:{page:'draw'}});
+ assert.equal(organiser.code,200);assert.match(organiser.body,/href="\/draw\/" aria-current="page"/);assert.match(organiser.body,/href="\/manage\/"/);
+});
