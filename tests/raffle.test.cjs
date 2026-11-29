@@ -42,7 +42,8 @@ for(const mailError of [null,'EMAIL_AUTH_FAILED','EMAIL_CONNECTION_TIMEOUT']){
 }
 test('new Vercel rewrites only match the raffle host',()=>{
  const cfg=require('../vercel.json');
- assert.deepEqual(cfg.rewrites.filter(r=>r.destination.startsWith('/api/raffle/')).map(r=>[r.source,r.has[0].value]),[['/',host],['/draw/',host],['/manage/',host]]);
+ assert.deepEqual(cfg.redirects.filter(r=>r.destination.startsWith('/raffle/')).map(r=>[r.source,r.has[0].value]),[['/manage/',host],['/draw/',host],['/',host]]);
+ assert.deepEqual(cfg.rewrites.filter(r=>r.destination.startsWith('/api/raffle/')).map(r=>[r.source,r.has[0].value]),[['/raffle/sell/',host],['/raffle/draw/',host],['/raffle/manage/',host]]);
 });
 test('staff code issues only a raffle cookie; organiser code unlocks management; attempts are throttled',async()=>{
  const env={RAFFLE_AUTH_CODE:'1951',RAFFLE_ADMIN_CODE:'123456',RAFFLE_SESSION_SECRET:'fixture-session-secret-1234567890123456789'};

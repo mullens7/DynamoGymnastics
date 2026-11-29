@@ -37,6 +37,39 @@
   },
   "redirects": [
     {
+      "source": "/manage/",
+      "has": [
+        {
+          "type": "host",
+          "value": "raffle.dynamogymnastics.co.uk"
+        }
+      ],
+      "destination": "/raffle/manage/",
+      "permanent": false
+    },
+    {
+      "source": "/draw/",
+      "has": [
+        {
+          "type": "host",
+          "value": "raffle.dynamogymnastics.co.uk"
+        }
+      ],
+      "destination": "/raffle/draw/",
+      "permanent": false
+    },
+    {
+      "source": "/",
+      "has": [
+        {
+          "type": "host",
+          "value": "raffle.dynamogymnastics.co.uk"
+        }
+      ],
+      "destination": "/raffle/sell/",
+      "permanent": false
+    },
+    {
       "source": "/",
       "has": [
         {
@@ -108,7 +141,7 @@
   ],
   "rewrites": [
     {
-      "source": "/",
+      "source": "/raffle/sell/",
       "has": [
         {
           "type": "host",
@@ -118,7 +151,7 @@
       "destination": "/api/raffle/?page=sell"
     },
     {
-      "source": "/draw/",
+      "source": "/raffle/draw/",
       "has": [
         {
           "type": "host",
@@ -128,7 +161,7 @@
       "destination": "/api/raffle/?page=draw"
     },
     {
-      "source": "/manage/",
+      "source": "/raffle/manage/",
       "has": [
         {
           "type": "host",
