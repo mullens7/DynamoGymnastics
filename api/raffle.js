@@ -19,7 +19,7 @@ function session(req,env){
 }
 function html(page,access){
  const title=page==='draw'?'Dynamo Raffle Draw':page==='manage'?'Dynamo Raffle Management':'Dynamo Raffle';
- return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>'+title+'</title><link rel="stylesheet" href="/raffle/app.css"></head><body data-page="'+page+'"><header><img src="/assets/dynamo-logo.svg" alt="Dynamo Gymnastics"><span>Fundraising</span></header><main id="app">'+(access?'<p role="status">Loading raffle…</p>':'<section class="panel"><h1>'+title+'</h1><p>Enter your '+(page==='sell'?'staff':'organiser')+' code.</p><form id="unlock"><label>Staff name<input name="name" required maxlength="80" autocomplete="name"></label><label>Access code<input name="code" required type="password" inputmode="numeric" pattern="'+(page==='sell'?'[0-9]{4,12}':'[0-9]{8,12}')+'" autocomplete="off"></label><button class="primary wide">Unlock raffle</button></form></section>')+'</main><dialog id="modal"></dialog><p id="notice" role="status"></p>'+'<script src="/raffle/app.js" defer></script>'+'</body></html>';
+ return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>'+title+'</title><link rel="stylesheet" href="/raffle/app.css"></head><body data-page="'+page+'"><header><img src="/assets/dynamo-logo.svg" alt="Dynamo Gymnastics"><span>Fundraising</span></header><main id="app">'+(access?'<p role="status">Loading raffle…</p>':'<section class="panel"><h1>'+title+'</h1><p>Enter your '+(page==='sell'?'staff':'organiser')+' code.</p><form id="unlock"><label>Staff name<input name="name" required maxlength="80" autocomplete="name"></label><label>Access code<input name="code" required type="password" inputmode="numeric" pattern="'+(page==='sell'?'[0-9]{4,12}':'[0-9]{6,12}')+'" autocomplete="off"></label><button class="primary wide">Unlock raffle</button></form></section>')+'</main><dialog id="modal"></dialog><p id="notice" role="status"></p>'+'<script src="/raffle/app.js" defer></script>'+'</body></html>';
 }
 function makeHandler({actor=session,db=rpc,mail=sendEmail,env=process.env}={}){
  return async(req,res)=>{
@@ -37,7 +37,7 @@ function makeHandler({actor=session,db=rpc,mail=sendEmail,env=process.env}={}){
     const address=String(req.headers['x-vercel-forwarded-for']||'unknown').split(',')[0].trim();
     const attempt=await db(env,'dynamo_raffle',{p_action:'auth',p_actor:'00000000-0000-0000-0000-000000000000',p_body:{key:sign(key,address)}});
     if(!attempt.allowed)return res.status(429).json({message:'Too many sign-in attempts. Wait 15 minutes.'});
-    const admin=/^\d{8,12}$/.test(env.RAFFLE_ADMIN_CODE||'')&&equal(code,env.RAFFLE_ADMIN_CODE);
+    const admin=/^\d{6,12}$/.test(env.RAFFLE_ADMIN_CODE||'')&&equal(code,env.RAFFLE_ADMIN_CODE);
     if(!admin&&!equal(code,env.RAFFLE_AUTH_CODE))return res.status(403).json({message:'Incorrect access code.'});
     const p=Buffer.from(JSON.stringify({id:randomUUID(),owner_name:name.trim(),websiteAdmin:admin,roster_staff:true,exp:Date.now()+43200000,version:sign(key,env.RAFFLE_AUTH_CODE+'|'+(env.RAFFLE_ADMIN_CODE||''))})).toString('base64url');
     res.setHeader('Set-Cookie','__Host-dynamo-raffle='+p+'.'+sign(key,p)+'; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=43200');

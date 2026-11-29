@@ -45,7 +45,7 @@ test('new Vercel rewrites only match the raffle host',()=>{
  assert.deepEqual(cfg.rewrites.filter(r=>r.destination.startsWith('/api/raffle/')).map(r=>[r.source,r.has[0].value]),[['/',host],['/draw/',host],['/manage/',host]]);
 });
 test('staff code issues only a raffle cookie; organiser code unlocks management; attempts are throttled',async()=>{
- const env={RAFFLE_AUTH_CODE:'1951',RAFFLE_ADMIN_CODE:'123456789',RAFFLE_SESSION_SECRET:'fixture-session-secret-1234567890123456789'};
+ const env={RAFFLE_AUTH_CODE:'1951',RAFFLE_ADMIN_CODE:'123456',RAFFLE_SESSION_SECRET:'fixture-session-secret-1234567890123456789'};
  let allowed=true;const db=async(e,n,args)=>args.p_action==='auth'?{allowed}:{event:null,rounds:[]};
  const handler=makeHandler({env,db});
  const unlock=async code=>{const headers={};let codeOut;await handler({method:'POST',headers:{host,origin:'https://'+host},body:{action:'unlock',name:'Fixture',code}}, {setHeader(k,v){headers[k]=v;},status(x){codeOut=x;return this;},json(){}});return {headers,codeOut};};
@@ -53,6 +53,6 @@ test('staff code issues only a raffle cookie; organiser code unlocks management;
  const staff=await unlock('1951');assert.equal(staff.codeOut,200);assert.match(staff.headers['Set-Cookie'],/HttpOnly; SameSite=Strict/);
  const get=(x,view)=>call(handler,{method:'GET',headers:{host,cookie:x.headers['Set-Cookie'].split(';')[0]},query:{view}});
  assert.equal((await get(staff,'sell')).code,200);assert.equal((await get(staff,'manage')).code,403);
- assert.equal((await get(await unlock('123456789'),'manage')).code,200);
+ assert.equal((await get(await unlock('123456'),'manage')).code,200);
  allowed=false;assert.equal((await unlock('1951')).codeOut,429);
 });

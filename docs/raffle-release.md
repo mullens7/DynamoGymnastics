@@ -12,7 +12,7 @@ The raffle runs on the existing Vercel project, isolated from the main site's lo
 
 ## Launch
 
-1. Add the sensitive variables to the existing Dynamo project's **Production** environment in Vercel: `RAFFLE_AUTH_CODE` (four digits), `RAFFLE_ADMIN_CODE` (different random 8–12 digits), `RAFFLE_SESSION_SECRET` (32+ random characters). Enter them directly in Vercel; do not commit them. Redeploy if added after the release build.
+1. Add the sensitive variables to the existing Dynamo project's **Production** environment in Vercel: `RAFFLE_AUTH_CODE` (four digits), `RAFFLE_ADMIN_CODE` (different random 6–12 digits), `RAFFLE_SESSION_SECRET` (32+ random characters). Enter them directly in Vercel; do not commit them. Redeploy if added after the release build.
 2. Add `raffle.dynamogymnastics.co.uk` to that project under Domains. If DNS is external, add the CNAME for **raffle** using Vercel's displayed target. For Cloudflare, leave it DNS only until Vercel verifies the domain and provisions TLS. Do not change the root DNS record.
 3. At `/manage/`, enter the organiser code and your name. Create an event for the actual UK competition date. Sales only work on that date; only one event can be active. Archive the event after the last prize is drawn or collected. Previous events remain available from the event picker.
 4. Volunteers open the root URL, enter their name and staff code, and choose a round. Hand the buyer their physical tickets; use **Print tickets** to print the allocated numbers. Staff sessions last 12 hours. A staff name entered with a shared code is an operational label, not verified identity.
